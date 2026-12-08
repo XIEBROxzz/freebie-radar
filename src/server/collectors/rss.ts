@@ -222,7 +222,7 @@ export const rssCollector: Collector = {
             author: textOf(it.author) || textOf(it["dc:creator"]) || null,
             publishedAt: parseDate(published),
             expiresAt: saleEnds,
-            imageUrl: imageOf(it, rawSummary, link),
+            imageUrl: imageOf(it, rawSummary, link) ?? imageOf(it, textOf(it["content:encoded"]) || textOf(it.content), link),
             categoryHint: feed.only100Off ? "game" : typeof feed.categoryHint === "string" ? feed.categoryHint : undefined,
             kindHint: typeof feed.kindHint === "string" ? feed.kindHint : undefined,
             tags: [feed.id],
