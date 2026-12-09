@@ -132,9 +132,9 @@ export const DEFAULT_AI_SETTINGS: AiSettings = {
   reasoningLevel: "",
   maxItems: Math.min(Math.max(config.aiMaxItems, 20), 500),
   // 免费层友好默认值：大批次摊薄系统提示词与请求次数，低并发+长超时避开 RPM 峰值与慢响应中断
-  batchSize: 12,
-  concurrency: 2,
-  timeoutSec: 30,
+  batchSize: 8,
+  concurrency: 1,
+  timeoutSec: 60,
   preFilterEnabled: true,
   customNoiseKeywords: [],
   skipFreebieSources: false,

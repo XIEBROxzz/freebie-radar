@@ -323,7 +323,11 @@ if (!v.keep) rejected += 1;
           price: baseEnriched?.price ?? null,
         });
         updateAi(row.id, ai, keep, score, finalCategory, finalObtain, kind, quality, priceInfo.price, priceInfo.isFree);
+        // 小 CPU 容器上同步 enrich/正则会饿死 /health 探针触发平台重启：每 4 条让出事件循环
+        if (i % 4 === 3) await new Promise((r) => setTimeout(r, 0));
       }
+      // 块间短暂休整，给整点采集与健康探针留 CPU 余量，避免限流重启循环
+      await new Promise((r) => setTimeout(r, 3000));
     }
     finishAiJob(jobId, {
       skippedBlocked,
