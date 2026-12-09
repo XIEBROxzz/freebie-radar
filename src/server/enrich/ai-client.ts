@@ -214,6 +214,21 @@ function extractText(protocol: AiProtocol, data: AiTextResponse, errorLabel: str
  * @param options - 中止信号、可注入的 `fetch` 与报错文案。
  * @returns 正文与首字节耗时。
  */
+/**
+ * 全局调用节流：任意两次模型调用的发起间隔至少 4.5 秒（约 13 次/分钟），
+ * 压在 Gemini 免费层 15 RPM 之下，避免整点采集多源并发把 RPM 峰值打爆触发 429。
+ * 对电信等无 RPM 限制的端点也无害：其单次响应约 10 秒，节流不成为瓶颈。
+ * 审核与语义去重共用 requestAiText，因此节流放在这一层统一生效。
+ */
+let nextAiCallAt = 0;
+async function paceAiCall(): Promise<void> {
+  const now = Date.now();
+  const startAt = Math.max(now, nextAiCallAt);
+  nextAiCallAt = startAt + 4_500;
+  const wait = startAt - now;
+  if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+}
+
 export async function requestAiText(
   connection: AiConnection,
   prompts: AiPrompts,
@@ -223,6 +238,7 @@ export async function requestAiText(
   const endpoint = endpointUrl(connection.baseUrl, protocol);
   const reasoning = resolveReasoningValue(connection.profile, connection.reasoningLevel);
   const body = requestBody(protocol, connection, prompts, reasoning);
+  await paceAiCall();
   const startedAt = Date.now();
   const res = await (options.fetchImpl ?? fetch)(endpoint, {
     method: "POST",

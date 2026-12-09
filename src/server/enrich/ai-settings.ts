@@ -131,9 +131,10 @@ export const DEFAULT_AI_SETTINGS: AiSettings = {
   profile: undefined,
   reasoningLevel: "",
   maxItems: Math.min(Math.max(config.aiMaxItems, 20), 500),
-  batchSize: 6,
-  concurrency: 4,
-  timeoutSec: 15,
+  // 免费层友好默认值：大批次摊薄系统提示词与请求次数，低并发+长超时避开 RPM 峰值与慢响应中断
+  batchSize: 12,
+  concurrency: 2,
+  timeoutSec: 30,
   preFilterEnabled: true,
   customNoiseKeywords: [],
   skipFreebieSources: false,
@@ -354,6 +355,15 @@ function buildSystemPrompt(s: AiSettings): string {
 
 type CallResult = { map: Map<number, AiVerdict>; ttfbMs: number };
 
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** 失败重试前的退避：429 等满一分钟窗口，503/超时短等，其它错误快速重试一次。 */
+function retryDelayMs(msg: string): number {
+  if (/429|quota|rate.?limit/i.test(msg)) return 30_000;
+  if (/503|high demand|abort|timeout|timed out/i.test(msg)) return 8_000;
+  return 1_000;
+}
+
 async function callOnce(
   payload: { index: number; title: string; summary: string }[],
   s: AiSettings,
@@ -473,7 +483,9 @@ export async function reviewItems(
         const msg = err instanceof Error ? err.message : String(err);
         lastErr = msg;
         if (attempt === 0) {
-          console.log(`[ai] 重试 n=${job.payload.length} idx=${job.start}：${msg.slice(0, 60)}`);
+          const delay = retryDelayMs(msg);
+          console.log(`[ai] 重试 n=${job.payload.length} idx=${job.start}（${Math.round(delay / 1000)}s 后）：${msg.slice(0, 60)}`);
+          await sleep(delay);
           continue;
         }
         console.log(`[ai] 放弃 n=${job.payload.length} idx=${job.start}：${msg.slice(0, 60)}`);
